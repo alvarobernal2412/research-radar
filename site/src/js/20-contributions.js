@@ -34,7 +34,7 @@ const VENUE_KINDS=[["conference","Conference"],["workshop","Workshop"],["journal
 function setMulti(key,options){
   const el=document.getElementById("flt-"+key);if(!el)return;
   const box=el.querySelector(".mselbox"),sig=JSON.stringify(options);
-  if(S.loaded.p)F[key]=F[key].filter(v=>options.some(o=>o[0]===v));
+  if(S.loaded.p)F[key]=[...new Set(F[key].map(v=>(options.find(o=>ckey(o[0])===ckey(v))||[])[0]).filter(v=>v!=null))];
   if(box.dataset.h!==sig){box.innerHTML=options.map(([v,l])=>`<label><input type="checkbox" data-ms="${key}" value="${esc(v)}"> ${esc(l)}</label>`).join("")||`<span class="muted">Nothing yet</span>`;box.dataset.h=sig}
   box.querySelectorAll("input").forEach(c=>{c.checked=F[key].includes(c.value)});
   const n=F[key].length,names=F[key].map(v=>(options.find(o=>o[0]===v)||[,v])[1]);
@@ -47,18 +47,19 @@ function updateContribResults(){
   const res=document.getElementById("results");if(!res)return;
   setMulti("kind",VENUE_KINDS);
   const dv=f=>distinct(f).map(v=>[v,v]);
-  setMulti("type",ciLabels(S.papers.map(p=>p.paperType)).map(v=>[v,v]));setMulti("venue",dv(p=>p.venueName));setMulti("theme",dv(p=>p.themes));setMulti("db",dv(p=>p.foundIn));
+  const cv=f=>ciLabels(S.papers.flatMap(p=>{const v=f(p);return Array.isArray(v)?v:[v]})).map(v=>[v,v]);
+  setMulti("type",cv(p=>p.paperType));setMulti("venue",cv(p=>p.venueName));setMulti("theme",cv(p=>p.themes));setMulti("db",cv(p=>p.foundIn));
   const nHid=S.papers.filter(p=>(S.marks[p.id]||{}).hide).length;const hn=document.getElementById("flt-hid-n");if(hn)hn.textContent=nHid;
   if(!S.loaded.p){res.innerHTML=loadingBlock();document.getElementById("rescount").textContent="";S.shown=[];updateSelBar();return}
   if(!S.papers.length){S.shown=[];updateSelBar();res.innerHTML=emptyBlock("No papers yet",`The first scan looks back ${num(cfg().lookbackYears)||3} years; after that, each scan adds what's new. Papers appear here with their affinity to your topic.`);document.getElementById("rescount").textContent="";return}
   const q=F.q.trim().toLowerCase();const y1=parseInt(F.yearFrom,10),y2=parseInt(F.yearTo,10);
   let L=S.papers.filter(p=>{
     if((num(p.affinity)||0)<F.minAff)return false;
-    if(F.kind.length&&!F.kind.includes(p.venueKind))return false;
-    if(F.type.length&&!F.type.some(t=>ckey(t)===ckey(p.paperType)))return false;
-    if(F.venue.length&&!F.venue.includes(p.venueName))return false;
-    if(F.theme.length&&!arr(p.themes).some(t=>F.theme.includes(t)))return false;
-    if(F.db.length&&!arr(p.foundIn).some(d=>F.db.includes(d)))return false;
+    if(F.kind.length&&!ciHas(F.kind,p.venueKind))return false;
+    if(F.type.length&&!ciHas(F.type,p.paperType))return false;
+    if(F.venue.length&&!ciHas(F.venue,p.venueName))return false;
+    if(F.theme.length&&!arr(p.themes).some(t=>ciHas(F.theme,t)))return false;
+    if(F.db.length&&!arr(p.foundIn).some(d=>ciHas(F.db,d)))return false;
     if(!isNaN(y1)&&(num(p.year)||0)<y1)return false;
     if(!isNaN(y2)&&(num(p.year)||9999)>y2)return false;
     if(F.onlyNew&&!isNewPaper(p))return false;

@@ -59,6 +59,7 @@ function ciLabels(values){
   for(const v of values){const k=ckey(v);if(!k)continue;const e=m.get(k)||m.set(k,new Map()).get(k);e.set(v,(e.get(v)||0)+1)}
   return [...m.values()].map(e=>[...e].reduce((a,b)=>b[1]>a[1]?b:a)[0]).sort((a,b)=>String(a).localeCompare(String(b)));
 }
+const ciHas=(sel,v)=>arr(sel).some(s=>ckey(s)===ckey(v));
 function normFilters(){for(const k of F_MULTI){const v=F[k];F[k]=Array.isArray(v)?v:(v&&v!=="all"?[v]:[])}}
 /* ---------- radars ---------- */
 // The first radar ("main") stays at the database root and keeps the old link and storage names;

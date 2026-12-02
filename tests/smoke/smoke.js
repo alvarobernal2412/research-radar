@@ -65,6 +65,9 @@ function mockRuntime(seed) {
 
 (async () => {
   const papers = JSON.parse(fs.readFileSync(dataFile, "utf8"));
+  // Spell one theme in lower case: the filters must treat it as the same theme.
+  const lc = papers.find((p) => ["conference", "journal"].includes(p.venueKind) && (p.themes || []).includes("User studies"));
+  if (lc) lc.themes = lc.themes.map((t) => (t === "User studies" ? "user studies" : t));
   const seed = {
     "meta/topic": { description: "Old topic", themes: [{ name: "Provenance models", weight: 1, keywords: ["provenance"] }], revision: 1, selfName: "Alex Example" },
     "meta/config": { siteName: "Test Radar", tagline: "smoke test", triggerId: "trig_test", scheduleText: "Sundays at 09:49" },
@@ -204,7 +207,8 @@ function mockRuntime(seed) {
   await pg.click("#flt-theme summary");
   await pg.check('#flt-theme input[value="User studies"]');
   await pg.waitForTimeout(200);
-  const nBoth = papers.filter((p) => ["conference", "journal"].includes(p.venueKind) && (p.themes || []).includes("User studies")).length;
+  const nBoth = papers.filter((p) => ["conference", "journal"].includes(p.venueKind) && (p.themes || []).some((t) => t.toLowerCase() === "user studies")).length;
+  check("a theme spelled in two cases is one filter option", (await pg.$$eval("#flt-theme input", (els) => els.filter((e) => e.value.toLowerCase() === "user studies").length)) === 1);
   check("different filters combine with AND", (await pg.$$eval(".prow", (r) => r.length)) === nBoth, String(nBoth));
   await shot("filters-open");
   await pg.click("#flt-reset");
