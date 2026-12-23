@@ -27,9 +27,9 @@ function mockRuntime(seed) {
   const colDocs = (c) => [...store.entries()].filter(([p]) => p.startsWith(c + "/") && p.split("/").length === c.split("/").length + 1)
     .map(([p, d]) => ({ id: p.split("/").pop(), exists: true, data: () => d }));
   const notify = () => setTimeout(() => {
-    for (const l of listeners) {
+    for (const l of listeners.slice()) {
       if (l.kind === "doc") { const d = store.get(l.path); l.cb({ id: l.path.split("/").pop(), exists: !!d, data: () => d }); }
-      else { const docs = colDocs(l.path); l.cb({ docs, size: docs.length, empty: !docs.length }); }
+      else { const docs = l.run(); l.cb({ docs, size: docs.length, empty: !docs.length }); }
     }
   }, 10);
   const doc = (p) => ({
@@ -40,12 +40,26 @@ function mockRuntime(seed) {
     delete: async () => { window.__writes.push(["delete", p]); put(p, undefined); notify(); },
     onSnapshot: (cb) => { listeners.push({ kind: "doc", path: p, cb }); notify(); return () => {}; },
   });
-  const col = (c) => {
-    const q = { limit: () => q, where: () => q, orderBy: () => q,
-      onSnapshot: (cb) => { listeners.push({ kind: "col", path: c, cb }); notify(); return () => {}; },
-      get: async () => { const docs = colDocs(c); return { docs, size: docs.length, empty: !docs.length }; },
+  // Queries behave like the host's: where/orderBy/limit apply, limit is 1-1000, and without
+  // orderBy documents come in id order. Builders return new queries.
+  const cmp = { "==": (x, v) => x === v, "!=": (x, v) => x !== v, "<": (x, v) => x < v, "<=": (x, v) => x <= v, ">": (x, v) => x > v, ">=": (x, v) => x >= v };
+  const col = (c, st = { w: [], o: null, l: null }) => {
+    const run = () => {
+      let docs = colDocs(c).sort((a, b) => (a.id < b.id ? -1 : 1));
+      for (const [f, op, v] of st.w) docs = docs.filter((d) => { const x = (d.data() || {})[f]; return x !== undefined && cmp[op](x, v); });
+      if (st.o) { const [f, dir] = st.o; const s = dir === "desc" ? -1 : 1;
+        docs.sort((a, b) => { const x = (a.data() || {})[f], y = (b.data() || {})[f];
+          if (x === undefined || y === undefined) return x === y ? 0 : x === undefined ? 1 : -1;
+          return x === y ? (a.id < b.id ? -1 : 1) : (x < y ? -s : s); }); }
+      return st.l ? docs.slice(0, st.l) : docs;
+    };
+    return { path: c,
+      where: (f, op, v) => col(c, { ...st, w: [...st.w, [f, op, v]] }),
+      orderBy: (f, dir = "asc") => col(c, { ...st, o: [f, dir] }),
+      limit: (n) => { if (!(n >= 1 && n <= 1000)) throw { code: "invalid_argument", message: "limit" }; return col(c, { ...st, l: n }); },
+      onSnapshot: (cb) => { const l = { kind: "col", run, cb }; listeners.push(l); notify(); return () => { const i = listeners.indexOf(l); if (i >= 0) listeners.splice(i, 1); }; },
+      get: async () => { const docs = run(); return { docs, size: docs.length, empty: !docs.length }; },
       doc: (id) => doc(c + "/" + id) };
-    return q;
   };
   window.__writes = []; window.__fired = []; window.__saved = []; window.__savedData = [];
   const sample = async () => ({ text: "", truncated: false });
@@ -88,6 +102,12 @@ function mockRuntime(seed) {
   seed["radars/nlp/meta/config"] = { siteName: "NLP radar", tagline: "language models", triggerId: "trig_nlp", scheduleText: "Wednesdays at 09:00" };
   seed["radars/nlp/meta/topic"] = { description: "NLP", themes: [{ name: "Language models", weight: 1, keywords: ["llm"] }], revision: 1 };
   seed["radars/nlp/conferences/nlpconf"] = { name: "NLP Conference", acronym: "NLPC", coreRank: "A", topicScore: 70 };
+  // Big radars: more papers than one query returns. "big" spreads affinities (ties of ~48 per
+  // value); "tie" has 1,200 papers on one value, which windows cannot split.
+  seed["radars/big"] = { name: "Big radar", root: false, weekday: 3, time: "09:00" };
+  for (let i = 0; i < 2450; i++) seed["radars/big/papers/b" + String(i).padStart(4, "0")] = { title: "Big paper " + i, year: 2025, affinity: 100 - (i % 51), venueKind: "preprint", discoveredAt: "2026-10-10" };
+  seed["radars/tie"] = { name: "Tie radar", root: false, weekday: 4, time: "09:00" };
+  for (let i = 0; i < 1200; i++) seed["radars/tie/papers/t" + String(i).padStart(4, "0")] = { title: "Tie paper " + i, year: 2025, affinity: 60, venueKind: "preprint", discoveredAt: "2026-10-10" };
   seed["radars/nlp/conferences/norank"] = { name: "No Rank Conference", acronym: "NRC", topicScore: 40 };
   seed["radars/nlp/papers/n1"] = { title: "NLP only paper", authors: [{ name: "Nora Lang" }], year: 2026, venueId: "nlpconf", venueName: "NLP Conference", venueKind: "conference", affinity: 80, foundIn: ["OpenAlex"], discoveredAt: "2026-10-10", scoredTopicRevision: 1 };
   papers.forEach((p, i) => { seed["papers/" + (p.id || "p" + i)] = p; });
@@ -324,6 +344,15 @@ function mockRuntime(seed) {
   check("the other radar shows only its own papers", nlpList.includes("NLP only paper") && !nlpList.includes("Example Paper 1"), nlpList.slice(0, 80));
   check("brand shows the radar's own name", (await pg.textContent(".brand-btn")).includes("NLP radar"));
   check("tabs keep the radar in their links", (await pg.getAttribute('nav.tabs a[data-tab="conferences"]', "href")) === "#nlp~conferences");
+  await pg.goto("file://" + page + "#big~contributions");
+  await pg.waitForTimeout(1500);
+  const bigRc = await pg.textContent("#rescount");
+  check("a radar with more than 1,000 papers shows all of them", bigRc.includes("of 2450 papers") && !bigRc.includes("could not be loaded"), bigRc);
+  check("the highest-affinity paper is among them", (await pg.textContent("#results")).includes("Big paper 0"));
+  await pg.goto("file://" + page + "#tie~contributions");
+  await pg.waitForTimeout(1000);
+  const tieRc = await pg.textContent("#rescount");
+  check("papers that cannot be loaded are reported, not dropped silently", tieRc.includes("could not be loaded"), tieRc);
   await pg.goto("file://" + page + "#nlp~conferences");
   await pg.waitForTimeout(500);
   const nrTier = await pg.$$eval(".tier", (ts) => ts.map((t) => [t.querySelector(".tier-lab").textContent, t.textContent]));

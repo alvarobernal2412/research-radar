@@ -76,7 +76,7 @@ function updateContribResults(){
   L.sort((a,b)=>(sorts[F.sort]||sorts.affinity)(a,b)||(num(b.affinity)||0)-(num(a.affinity)||0));
   const inc=S.papers.filter(p=>paperCompleteness(p).level!=="complete").length;
   S.shown=L.map(p=>p.id);updateSelBar();
-  document.getElementById("rescount").textContent=`${L.length} of ${S.papers.length} papers${inc?` · ${inc} analysed without full text or still incomplete`:""}${nHid&&!F.showHidden?` · ${nHid} hidden`:""}`;
+  document.getElementById("rescount").textContent=`${L.length} of ${S.papers.length} papers${inc?` · ${inc} analysed without full text or still incomplete`:""}${nHid&&!F.showHidden?` · ${nHid} hidden`:""}${S.papersCapped?" · some papers could not be loaded: more than 1,000 share one affinity value":""}`;
   if(!L.length){res.innerHTML=`<div class="empty"><b>No papers match these filters</b><span>Lower the minimum affinity or clear a filter.</span></div>`;return}
   res.innerHTML=`<div class="plist">${L.map(paperRow).join("")}</div>`;
 }
