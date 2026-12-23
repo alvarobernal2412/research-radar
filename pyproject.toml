@@ -1,6 +1,6 @@
 [project]
 name = "research-radar"
-version = "1.0.0"
+version = "1.1.0"
 description = "Self-updating literature radars, one per research topic, published as a single Claude artifact."
 requires-python = ">=3.9"
 dependencies = []
