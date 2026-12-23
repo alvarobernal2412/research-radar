@@ -58,7 +58,8 @@ function mockRuntime(seed) {
     user: { canEdit: async () => true, id: async () => "u_test", isOwner: () => true },
     sample,
     mcp: { callTool: async (s, t, i) => { window.__fired.push([s, t, i]); return { content: [], payload: {} }; } },
-    downloads: { save: async (r) => { window.__saved.push(r.filename); window.__savedData.push(r.data); return { status: "saved" }; } },
+    // Mirrors the host: only allow-listed extensions are saved (contract 0.2.75).
+    downloads: { save: async (r) => { const ext = String(r.filename).split(".").pop().toLowerCase(); if (!["gif","png","jpg","jpeg","webp","mp4","webm","txt","json","md","docx","pptx","epub","csv","ttf","html","svg","pdf","xlsx","zip"].includes(ext)) throw { code: "rejected_extension", message: "extension" }; window.__saved.push(r.filename); window.__savedData.push(r.data); return { status: "saved" }; } },
   };
   window.claude = { use: async (n) => caps[n] || null };
 }
@@ -181,7 +182,7 @@ function mockRuntime(seed) {
   await pg.waitForTimeout(150);
   await pg.click('[data-selact="export"]');
   await pg.waitForTimeout(200);
-  const bib = await pg.evaluate(() => ({ f: window.__saved.filter((x) => x.endsWith(".bib")), d: window.__savedData.filter((x) => /^% Exported/.test(x)) }));
+  const bib = await pg.evaluate(() => ({ f: window.__saved.filter((x) => x.endsWith(".bib.txt")), d: window.__savedData.filter((x) => /^% Exported/.test(x)) }));
   check("BibTeX file is downloaded", bib.f.length === 1 && bib.d.length === 1, JSON.stringify(bib.f));
   const entries = (bib.d[0] || "").match(/^@\w+\{/gm) || [];
   check("BibTeX has one entry per selected paper", entries.length === high, `${entries.length}/${high}`);

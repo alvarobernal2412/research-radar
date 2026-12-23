@@ -59,6 +59,8 @@ async function exportBibtex(){
   let dl=null;try{dl=await window.claude.use("downloads")}catch(e){}
   if(!dl){setSelMsg("Downloads aren't available in this view.","err");return}
   const slug=siteName().toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")||"radar";
-  try{await dl.save({filename:`${slug}-selection-${today()}.bib`,data:toBibtex(list)});setSelMsg(`Saved ${list.length} entr${list.length===1?"y":"ies"}.`,"ok")}
-  catch(e){if(e&&e.code!=="declined")setSelMsg("Couldn't save the file.","err")}
+  // The artifact host only saves allow-listed extensions, and .bib is not one of them,
+  // so the file goes out as .bib.txt. Zotero, JabRef and Overleaf read it as is or after a rename.
+  try{await dl.save({filename:`${slug}-selection-${today()}.bib.txt`,data:toBibtex(list)});setSelMsg(`Saved ${list.length} entr${list.length===1?"y":"ies"} as .bib.txt. Rename it to .bib if your tool needs that extension.`,"ok")}
+  catch(e){const c=e&&e.code;if(c==="declined")return;setSelMsg(c==="rate_limited"?"Another save is still waiting for your answer. Try again in a moment.":c==="rejected_extension"||c==="extension_not_enabled"?"This view doesn't allow saving this file type.":`Couldn't save the file${c?` (${c})`:""}.`,"err")}
 }

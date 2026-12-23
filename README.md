@@ -14,7 +14,7 @@ Literature radars for your research topics, in one Claude artifact. Each radar h
   - limitations stated by the authors and limitations identified by the AI;
   - author profiles.
 
-  Every row has a checkbox. **Select all shown** and **Deselect all shown** act on the papers that match your filters and search, and **Export BibTeX** downloads the selection as a `.bib` file (`@inproceedings` for conferences and workshops, `@article` for journals, `@misc` for preprints).
+  Every row has a checkbox. **Select all shown** and **Deselect all shown** act on the papers that match your filters and search, and **Export BibTeX** downloads the selection as a BibTeX file named `.bib.txt` (the artifact host doesn't allow saving `.bib`; rename it if your tool needs that extension) (`@inproceedings` for conferences and workshops, `@article` for journals, `@misc` for preprints).
 - **Network:** a co-authorship graph of the community, with a people checklist.
 - **Topic & scans:** your topic profile, plus:
   - deriving the topic from seed papers;
